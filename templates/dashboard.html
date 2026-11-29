@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% block title %}Documents{% endblock %}
+{% block crumbs %}<span>Workspace</span><span class="sep">/</span><span class="cur">Documents</span>{% endblock %}
+{% block content %}
+{% set owned = docs|selectattr('role', 'equalto', 'owner')|list|length %}
+<div class="page-head"><div><h1>Documents</h1><p class="muted m0">Welcome back, {{ g.user['username'] }}. Files you own and files shared with you.</p></div>
+<span class="keyid" title="Fingerprint of your X25519 public key">Public key <code>{{ fingerprint }}</code><button type="button" class="copybtn" data-copy="{{ fingerprint }}" aria-label="Copy key ID">Copy</button></span></div>
+
+<div class="stats">
+<div class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><div><div class="num" data-count="{{ owned }}">{{ owned }}</div><div class="lbl">My documents</div></div></div>
+<div class="stat"><span class="stat-icon sky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><div class="num" data-count="{{ docs|length - owned }}">{{ docs|length - owned }}</div><div class="lbl">Shared with me</div></div></div>
+<div class="stat"><span class="stat-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/></svg></span><div><div class="num">{{ docs|sum(attribute='size')|filesize }}</div><div class="lbl">Encrypted storage</div></div></div>
+<div class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span><div><div class="num">AES-256</div><div class="lbl">GCM, key per file</div></div></div>
+</div>
+
+<div class="dash-grid">
+<div class="card upload-card" id="upload">
+<h2>Upload a document</h2>
+<form method="post" action="{{ url_for('documents.upload') }}" enctype="multipart/form-data" data-busy="Encrypting...">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label class="dropzone" id="dropzone" for="file">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+<span class="dz-title">Drag &amp; drop a file here</span><span class="dz-sub">or click to browse &middot; up to 10 MB</span><span class="fname"></span></label>
+<input class="visually-hidden" type="file" id="file" name="file" required>
+<div class="upload-row"><span class="muted small note">Encrypted on the server with AES-256-GCM before it touches disk.</span>
+<button class="btn btn-primary" id="upload-btn"><span class="spinner" aria-hidden="true"></span><span class="btn-label">Encrypt &amp; upload</span></button></div>
+</form></div>
+
+<div class="card pipeline-card"><h2>How your file is protected</h2>
+<ol class="pipeline">
+<li><span class="pl-dot">1</span><div><strong>Fresh document key</strong><span>A random 256-bit key is made just for this file.</span></div></li>
+<li><span class="pl-dot">2</span><div><strong>AES-256-GCM encryption</strong><span>Content and file name are encrypted and sealed with a tag.</span></div></li>
+<li><span class="pl-dot">3</span><div><strong>Key wrapped for you</strong><span>The file key is wrapped with your X25519 public key.</span></div></li>
+<li><span class="pl-dot">4</span><div><strong>Stored under a random name</strong><span>A SHA-256 hash lets us detect any tampering on disk.</span></div></li>
+</ol></div>
+</div>
+
+<div class="card">
+<div class="toolbar"><div><h2 class="m0">Documents</h2><p class="muted small m0"><span data-shown>{{ docs|length }}</span> of {{ docs|length }} shown</p></div>
+{% if docs %}<div class="toolbar-right">
+<div class="seg" role="group" aria-label="Filter documents">
+<button type="button" class="seg-btn active" data-role-filter="all">All</button>
+<button type="button" class="seg-btn" data-role-filter="owner">Mine</button>
+<button type="button" class="seg-btn" data-role-filter="shared">Shared</button></div>
+<div class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+<input type="search" placeholder="Search name or owner" data-filter-input aria-label="Search documents"><kbd>/</kbd></div></div>{% endif %}</div>
+{% if docs %}
+<div class="table-wrap"><table class="sortable" data-sortable>
+<thead><tr><th data-sort="name" aria-sort="none">Name</th><th data-sort="owner">Owner</th><th data-sort="role">Your role</th><th data-sort="size" data-type="num">Size</th><th data-sort="when">Uploaded</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+{% for d in docs %}
+{% set ext = (d.name.rsplit('.', 1)[-1] if '.' in d.name else 'file')[:4]|lower %}
+<tr data-search="{{ d.name|lower }} {{ d.owner|lower }}" data-role="{{ d.role }}" data-name="{{ d.name|lower }}" data-owner="{{ d.owner|lower }}" data-size="{{ d.size }}" data-when="{{ d.when }}">
+<td><a class="filecell" href="{{ url_for('documents.view', doc_id=d.id) }}"><span class="fileicon ft-{{ ext }}">{{ ext|upper }}</span><span><span class="filename">{{ d.name }}</span><span class="muted small block">Encrypted &middot; {{ d.id[:8] }}</span></span></a></td>
+<td><span class="ownercell"><span class="avatar sm">{{ d.owner[0]|upper }}</span>{{ d.owner }}</span></td><td><span class="badge badge-{{ d.role }}">{{ d.role }}</span></td>
+<td>{{ d.size|filesize }}</td><td class="muted">{{ d.when }}</td>
+<td class="actions"><a class="btn btn-sm" href="{{ url_for('documents.view', doc_id=d.id) }}">Open</a>
+<a class="btn btn-primary btn-sm" href="{{ url_for('documents.download', doc_id=d.id) }}">Download</a></td></tr>
+{% endfor %}</tbody></table></div>
+<p class="empty" id="no-match" hidden>No documents match your search.</p>
+{% else %}
+<div class="empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6M9 15h6"/></svg>
+<p><strong>No documents yet</strong><br>Upload your first file above. It will be encrypted before it is saved.</p></div>
+{% endif %}
+</div>
+{% endblock %}

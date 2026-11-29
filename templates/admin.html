@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block title %}Admin{% endblock %}
+{% block crumbs %}<span>Administration</span><span class="sep">/</span><span class="cur">Users &amp; storage</span>{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Accounts and storage</h1>
+<p class="muted m0">Admins manage accounts and can remove documents, but hold no keys, so they cannot read names or contents.</p></div>
+<a class="btn btn-primary" href="{{ url_for('admin.audit_view') }}">View audit log</a></div>
+<div class="stats">
+<div class="stat"><span class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><div class="num">{{ users|length }}</div><div class="lbl">Users</div></div></div>
+<div class="stat"><span class="stat-icon sky"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span><div><div class="num">{{ docs|length }}</div><div class="lbl">Documents</div></div></div>
+<div class="stat"><span class="stat-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7z"/></svg></span><div><div class="num">{{ docs|sum(attribute='size')|filesize }}</div><div class="lbl">Ciphertext stored</div></div></div>
+<div class="stat"><span class="stat-icon red"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M4.9 4.9l14.2 14.2"/></svg></span><div><div class="num">{{ users|selectattr('disabled')|list|length }}</div><div class="lbl">Disabled accounts</div></div></div></div>
+
+<div class="card"><div class="toolbar"><h2 class="m0">Users</h2>
+<div class="searchbox"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input type="search" placeholder="Search users" data-filter-input aria-label="Search users"><kbd>/</kbd></div></div>
+<div class="table-wrap"><table><thead><tr><th>ID</th><th>User</th><th>Role</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+{% for u in users %}<tr data-search="{{ u['username']|lower }} {{ u['role'] }}"><td class="mono">{{ u['id'] }}</td><td><span class="ownercell"><span class="avatar sm">{{ u['username'][0]|upper }}</span><strong>{{ u['username'] }}</strong>{% if u['id'] == g.user['id'] %} <span class="muted small">(you)</span>{% endif %}</span></td><td><span class="badge badge-{{ u['role'] }}">{{ u['role'] }}</span></td>
+<td><span class="status {{ 'off' if u['disabled'] else 'on' }}">{{ 'Disabled' if u['disabled'] else 'Active' }}</span></td>
+<td class="actions">{% if u['id'] != g.user['id'] %}<form method="post" action="{{ url_for('admin.toggle_user', user_id=u['id']) }}" class="inline" {% if not u['disabled'] %}data-confirm="Disable {{ u['username'] }}? They will be logged out immediately."{% endif %}>
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm {{ '' if u['disabled'] else 'btn-outline-danger' }}">{{ 'Enable' if u['disabled'] else 'Disable' }}</button></form>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+<p class="empty" id="no-match" hidden>No users match your search.</p></div>
+
+<div class="card"><h2>Documents <span class="muted small">(metadata only: names are encrypted)</span></h2>
+{% if docs %}<div class="table-wrap"><table><thead><tr><th>ID</th><th>Owner</th><th>Size</th><th>Ver.</th><th>Uploaded</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+{% for d in docs %}<tr><td class="mono">{{ d.id[:8] }}</td><td>{{ d.owner }}</td><td>{{ d.size|filesize }}</td><td>v{{ d.version }}</td><td class="muted">{{ d.when }}</td>
+<td class="actions"><form method="post" action="{{ url_for('admin.delete_document', doc_id=d.id) }}" class="inline" data-confirm="Remove this document permanently?">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-danger btn-sm">Remove</button></form></td></tr>
+{% endfor %}</tbody></table></div>{% else %}<p class="muted">No documents.</p>{% endif %}</div>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}{% block title %}Document{% endblock %}
+{% block crumbs %}<a href="{{ url_for('dashboard') }}">Documents</a><span class="sep">/</span><span class="cur">{{ name }}</span>{% endblock %}
+{% block content %}
+{% set ext = (name.rsplit('.', 1)[-1] if '.' in name else 'file')[:4]|lower %}
+<div class="doc-head card">
+<div class="titlerow"><span class="fileicon lg ft-{{ ext }}">{{ ext|upper }}</span><div><h1 class="m0">{{ name }}</h1>
+<div class="chips mt-xs"><span class="badge badge-{{ role }}">{{ role }}</span>
+<span class="chip">Version {{ version }}</span><span class="chip">{{ size|filesize }}</span>
+<span class="chip mono">ID {{ doc_id[:8] }}<button type="button" class="copybtn" data-copy="{{ doc_id }}" aria-label="Copy document ID">Copy</button></span></div></div></div>
+<a class="btn btn-primary" href="{{ url_for('documents.download', doc_id=doc_id) }}"><svg class="btn-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>Download</a></div>
+
+<div class="doc-grid">
+<div class="doc-main">
+{% if can_edit %}
+<div class="card"><h2>Replace content</h2>
+<p class="muted small">Uploading a new file creates version {{ version + 1 }}. Sharing settings are kept.</p>
+<form method="post" action="{{ url_for('documents.replace', doc_id=doc_id) }}" enctype="multipart/form-data" data-busy="Encrypting...">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="upload-row"><input type="file" name="file" required class="fileinput"><button class="btn btn-primary"><span class="spinner" aria-hidden="true"></span><span class="btn-label">Upload new version</span></button></div></form></div>
+{% endif %}
+
+{% if role == 'owner' %}
+<div class="card"><h2>Share with someone</h2>
+<form method="post" action="{{ url_for('documents.share', doc_id=doc_id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Username<input name="username" required autocomplete="off" placeholder="Exact username of the recipient"></label>
+<fieldset class="rolepick"><legend>Role</legend>
+<label class="roleopt"><input type="radio" name="role" value="viewer" checked><span><strong>Viewer</strong><small>Can open and download</small></span></label>
+<label class="roleopt"><input type="radio" name="role" value="editor"><span><strong>Editor</strong><small>Can also upload new versions</small></span></label>
+</fieldset>
+<label>Expires after (hours, optional)<input name="expires_hours" inputmode="numeric" placeholder="Leave empty for no expiry"></label>
+<div class="quickpick" role="group" aria-label="Quick expiry"><span class="muted small">Quick:</span>
+<button type="button" class="chip chip-btn" data-expiry="1">1 h</button><button type="button" class="chip chip-btn" data-expiry="24">1 day</button><button type="button" class="chip chip-btn" data-expiry="168">1 week</button><button type="button" class="chip chip-btn" data-expiry="">Never</button></div>
+<button class="btn btn-primary">Share</button></form></div>
+
+<div class="card"><h2>Who has access <span class="count">{{ grants|length + 1 }}</span></h2>
+<ul class="people">
+<li><span class="avatar">{{ g.user['username'][0]|upper }}</span><div><strong>{{ g.user['username'] }}</strong> <span class="muted small">(you)</span></div><span class="badge badge-owner">owner</span></li>
+{% for gr in grants %}<li class="{{ 'is-expired' if gr.expired }}"><span class="avatar">{{ gr.username[0]|upper }}</span><div><strong>{{ gr.username }}</strong>
+<span class="muted small block">{% if gr.expired %}Expired {{ gr.expires }}{% elif gr.expires == 'never' %}No expiry{% else %}Until {{ gr.expires }}{% endif %}</span></div>
+<span class="badge badge-{{ 'denied' if gr.expired else gr.role }}">{{ 'expired' if gr.expired else gr.role }}</span>
+<form method="post" action="{{ url_for('documents.revoke', doc_id=doc_id, user_id=gr.user_id) }}" class="inline" data-confirm="Revoke access for {{ gr.username }}? The document key will be rotated.">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-danger btn-sm">Revoke</button></form></li>
+{% endfor %}</ul>
+{% if not grants %}<p class="muted small mb0">Not shared with anyone. Only you can read this document.</p>{% endif %}</div>
+
+<div class="card danger-zone"><h2>Danger zone</h2>
+<p class="muted small">Deleting removes the encrypted file and all wrapped keys permanently.</p>
+<form method="post" action="{{ url_for('documents.delete', doc_id=doc_id) }}" data-confirm="Delete this document permanently? This cannot be undone.">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-danger">Delete document</button></form></div>
+{% endif %}
+{% if not can_edit and role != 'owner' %}
+<div class="card"><h2>Read-only access</h2><p class="muted mb0">You are a viewer on this document. You can open and download it, but only the owner can share it and only editors can upload new versions.</p></div>
+{% endif %}
+</div>
+
+<aside class="doc-side">
+<div class="card sec-card"><h2>Security details</h2>
+<ul class="seclist">
+<li><span class="sec-i ok"></span><div><strong>Encrypted at rest</strong><span>AES-256-GCM, unique key</span></div></li>
+<li><span class="sec-i ok"></span><div><strong>Integrity checked</strong><span>SHA-256 hash and GCM tag verified on every download</span></div></li>
+<li><span class="sec-i ok"></span><div><strong>Key wrapped per user</strong><span>X25519: one wrapped copy for each person with access</span></div></li>
+<li><span class="sec-i ok"></span><div><strong>Actions audited</strong><span>Downloads, shares, revokes and edits go into the HMAC chain</span></div></li>
+</ul></div>
+<div class="card"><h2>Your permissions</h2>
+<ul class="perms">
+<li class="yes">Read and download</li>
+<li class="{{ 'yes' if can_edit else 'no' }}">Upload new versions</li>
+<li class="{{ 'yes' if role == 'owner' else 'no' }}">Share and revoke</li>
+<li class="{{ 'yes' if role == 'owner' else 'no' }}">Delete</li>
+</ul></div>
+</aside>
+</div>
+{% endblock %}

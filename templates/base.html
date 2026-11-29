@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{% block title %}Home{% endblock %} - {{ APP_NAME }}</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=7) }}">
+<script src="{{ url_for('static', filename='app.js', v=7) }}" defer></script></head>
+{% set ep = request.endpoint or '' %}
+{% macro logo() %}<svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z" fill="currentColor"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
+<body class="{{ 'app' if g.user else 'site' }}">
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="toasts" aria-live="polite">
+{% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}" role="alert">
+<svg class="flash-i" viewBox="0 0 24 24" aria-hidden="true">{% if cat == 'error' %}<circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16.5v.01"/>{% else %}<circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/>{% endif %}</svg>
+<span>{{ msg }}</span><button type="button" class="flash-x" aria-label="Dismiss">&times;</button><span class="flash-bar"></span></div>{% endfor %}
+</div>
+
+{% if g.user %}
+<aside class="sidebar" id="sidebar">
+<a class="side-brand" href="{{ url_for('dashboard') }}">{{ logo() }}<span>{{ APP_NAME }}</span></a>
+<nav class="side-nav" aria-label="Main">
+<p class="side-label">Workspace</p>
+<a class="side-link {{ 'active' if ep in ('dashboard', 'documents.view') }}" href="{{ url_for('dashboard') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Documents</a>
+<a class="side-link" href="{{ url_for('dashboard') }}#upload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>Upload</a>
+{% if g.user['role'] == 'admin' %}
+<p class="side-label">Administration</p>
+<a class="side-link {{ 'active' if ep == 'admin.panel' }}" href="{{ url_for('admin.panel') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Users &amp; storage</a>
+<a class="side-link {{ 'active' if ep == 'admin.audit_view' }}" href="{{ url_for('admin.audit_view') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Audit log</a>
+{% endif %}
+</nav>
+<div class="side-foot">
+{% if KEY_SECONDS_LEFT is not none %}<div class="keytimer" data-key-timer="{{ KEY_SECONDS_LEFT }}" title="Your private key is unlocked in server memory only. When this reaches zero it is wiped and you must log in again.">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M18 5l2 2"/></svg>
+<div><span class="keytimer-lbl">Session key</span><span class="keytimer-txt">Unlocked</span></div></div>{% endif %}
+<div class="side-user"><span class="avatar">{{ g.user['username'][0]|upper }}</span>
+<div class="side-user-txt"><strong>{{ g.user['username'] }}</strong><span>{{ 'Administrator' if g.user['role'] == 'admin' else 'Member' }}</span></div>
+<form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="side-logout" aria-label="Log out" title="Log out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg></button></form></div>
+</div>
+</aside>
+<div class="shell">
+<header class="appbar">
+<button type="button" class="menu-btn" data-nav-toggle aria-label="Open menu" aria-controls="sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}<span>{{ APP_NAME }}</span>{% endblock %}</nav>
+<div class="appbar-right">
+<a class="btn btn-primary btn-sm" href="{{ url_for('dashboard') }}#upload"><svg class="btn-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New upload</a>
+</div>
+</header>
+<main id="main" class="{% block mainclass %}{% endblock %}">
+{% block content %}{% endblock %}
+</main>
+</div>
+<div class="scrim" data-nav-toggle></div>
+
+{% else %}
+<header class="sitebar"><div class="sitebar-inner">
+<a class="brand" href="{{ url_for('index') }}">{{ logo() }}<span>{{ APP_NAME }}</span></a>
+<nav class="site-nav" aria-label="Main">
+<a class="{{ 'active' if ep == 'login' }}" href="{{ url_for('login') }}">Log in</a>
+<a class="btn btn-primary btn-sm" href="{{ url_for('register') }}">Get started</a>
+</nav></div></header>
+<main id="main" class="site-main {{ self.mainclass() }}">
+{{ self.content() }}
+</main>
+{% endif %}
+</body></html>

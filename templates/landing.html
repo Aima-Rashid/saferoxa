@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block title %}Secure document management{% endblock %}
+{% block mainclass %}landing{% endblock %}
+{% block content %}
+<section class="lp-hero"><div class="lp-wrap lp-hero-grid">
+<div>
+<span class="lp-tag">Secure document management</span>
+<h1>Store and share sensitive documents without trusting the disk.</h1>
+<p class="lp-lead">{{ APP_NAME }} encrypts every file with its own key before it is saved, gives each person exactly the access they need, and keeps a tamper-evident record of every action.</p>
+<div class="lp-cta"><a class="btn btn-primary btn-lg" href="{{ url_for('register') }}">Create an account</a><a class="btn btn-lg" href="{{ url_for('login') }}">Log in</a></div>
+</div>
+<div class="lp-mock" aria-hidden="true">
+<div class="mock-bar"><span></span><span></span><span></span></div>
+<div class="mock-body">
+<div class="mock-side"><i class="on"></i><i></i><i></i><i></i></div>
+<div class="mock-main">
+<div class="mock-row head"><b>Name</b><b>Role</b><b>Status</b></div>
+<div class="mock-row"><span><em class="ft pdf">PDF</em>contract.pdf</span><span class="badge badge-owner">owner</span><span class="mock-ok">Encrypted</span></div>
+<div class="mock-row"><span><em class="ft xls">XLSX</em>budget-q4.xlsx</span><span class="badge badge-editor">editor</span><span class="mock-ok">Encrypted</span></div>
+<div class="mock-row"><span><em class="ft doc">DOCX</em>policy.docx</span><span class="badge badge-viewer">viewer</span><span class="mock-ok">Encrypted</span></div>
+<div class="mock-banner">Audit chain verified &middot; no tampering detected</div>
+</div></div></div>
+</div></section>
+
+<section class="lp-band"><div class="lp-wrap lp-band-inner">
+<div><h2>Ready to lock down your documents?</h2><p>Create an account in under a minute. Your password also protects your encryption key.</p></div>
+<a class="btn btn-light btn-lg" href="{{ url_for('register') }}">Create an account</a>
+</div></section>
+{% endblock %}

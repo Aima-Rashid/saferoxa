@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Register{% endblock %}
+{% block mainclass %}auth-page{% endblock %}
+{% block content %}
+<div class="auth-split">
+<aside class="auth-side"><h2>Your documents, locked tight.</h2>
+<p>{{ APP_NAME }} encrypts every file before it is stored and keeps a tamper-evident record of who touched it.</p>
+<ul class="checks">
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg><span>AES-256 encryption for every document</span></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg><span>Owner, editor and viewer sharing, with expiry</span></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg><span>Revoke access and the key is rotated</span></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg><span>Audit log that detects tampering</span></li></ul></aside>
+<section class="auth-form">
+<div class="auth-head"><h1>Create account</h1><p class="muted m0">Your password also protects your encryption key.</p></div>
+<form method="post" class="stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Username<input name="username" autocomplete="username" required autofocus><span class="muted small">3-32 characters: letters, digits, underscore</span></label>
+<label>Password<div class="pw"><input id="password" name="password" type="password" autocomplete="new-password" required data-strength><button type="button" class="pw-toggle" data-toggle-password>Show</button></div><span class="capswarn" hidden>Caps Lock is on</span></label>
+<div class="meter" id="meter"><div class="meter-track"><div class="meter-bar"></div></div><div class="meter-text">Use at least 10 characters</div>
+<ul class="reqs" id="reqs"><li data-req="len">10+ characters</li><li data-req="case">Upper and lower case</li><li data-req="num">A number</li><li data-req="sym">A symbol</li></ul></div>
+<label>Confirm password<input name="confirm" type="password" autocomplete="new-password" required data-confirm-of="password"><span class="match small" hidden></span></label>
+<button class="btn btn-primary btn-block">Register</button></form>
+<p class="auth-foot muted small">If you lose your password, your documents cannot be recovered.</p>
+<p class="auth-foot muted">Already registered? <a href="{{ url_for('login') }}">Log in</a></p>
+</section></div>{% endblock %}

@@ -1,0 +1,323 @@
+[
+ {
+  "num": 1,
+  "title": "Unauthorized document access",
+  "threat": "A logged-in user tries to read, view or delete a document they have no permission for.",
+  "asset": "Confidential document of another user (content and existence).",
+  "steps": [
+   "Register s1_alice and s1_mallory (two ordinary users).",
+   "alice uploads 'salaries.txt'.",
+   "mallory requests /documents/<alice_doc>/download, the detail page, and POSTs /delete.",
+   "Check what mallory received and whether the document still exists."
+  ],
+  "expected": "HTTP 404 on every attempt (existence not revealed), no content returned, document intact, attempts audited.",
+  "actual": [
+   {
+    "pass": true,
+    "text": "download -> HTTP 404"
+   },
+   {
+    "pass": true,
+    "text": "detail page -> HTTP 404"
+   },
+   {
+    "pass": true,
+    "text": "delete -> HTTP 404"
+   },
+   {
+    "pass": true,
+    "text": "no secret bytes in any response body"
+   },
+   {
+    "pass": true,
+    "text": "document still exists and owner can still download it"
+   },
+   {
+    "pass": true,
+    "text": "3 access_denied entries recorded for s1_mallory in the audit log"
+   }
+  ],
+  "result": "PASS",
+  "limitation": "The 404 hides existence, but a user who learns a valid ID still reaches the server; rate-limiting access_denied events would slow guessing further."
+ },
+ {
+  "num": 2,
+  "title": "Identifier manipulation (IDOR)",
+  "threat": "A user edits the document identifier in a request (guessing, tampering, traversal, SQL injection).",
+  "asset": "Another user's document and the server's files/database.",
+  "steps": [
+   "bob and carol each upload a document.",
+   "bob sends requests using: carol's ID with one hex digit changed, upper-cased, truncated, extended, all zeros, a path-traversal string and a SQL-injection string.",
+   "Check status codes and that bob never receives carol's data or server files."
+  ],
+  "expected": "Every manipulated identifier returns 404; no data from carol or server files is returned.",
+  "actual": [
+   {
+    "pass": true,
+    "text": "one hex digit changed  -> HTTP 404, leaked=False"
+   },
+   {
+    "pass": true,
+    "text": "upper-cased            -> HTTP 404, leaked=False"
+   },
+   {
+    "pass": true,
+    "text": "truncated              -> HTTP 404, leaked=False"
+   },
+   {
+    "pass": true,
+    "text": "extended               -> HTTP 404, leaked=False"
+   },
+   {
+    "pass": true,
+    "text": "all zeros              -> HTTP 404, leaked=False"
+   },
+   {
+    "pass": true,
+    "text": "path traversal         -> HTTP 404, leaked=False"
+   },
+   {
+    "pass": true,
+    "text": "traversal (encoded)    -> HTTP 404, leaked=False"
+   },
+   {
+    "pass": true,
+    "text": "SQL injection          -> HTTP 404, leaked=False"
+   },
+   {
+    "pass": true,
+    "text": "carol's REAL id used by bob   -> HTTP 404"
+   }
+  ],
+  "result": "PASS",
+  "limitation": "UUID4 IDs are unguessable but are NOT the protection: the ACL check on every request is. IDs appear in URLs, so they can leak via browser history or logs."
+ },
+ {
+  "num": 3,
+  "title": "Storage exposure",
+  "threat": "An attacker copies the storage folder and the database file (stolen backup / server compromise).",
+  "asset": "Document contents, file names, and user keys at rest.",
+  "steps": [
+   "Alice uploads a ~20 KB repetitive text file named 'salaries.txt'.",
+   "Attacker reads instance/storage/*.bin and the raw SQLite file.",
+   "Search for plaintext and the file name; measure entropy; list readable metadata.",
+   "Attacker tries to open the stored private key with common passwords."
+  ],
+  "expected": "Only ciphertext and opaque metadata are exposed: no plaintext, no file name, no usable keys.",
+  "actual": [
+   {
+    "pass": true,
+    "text": "storage file name is a random id (958fae1e...), not 'salaries.txt'"
+   },
+   {
+    "pass": true,
+    "text": "plaintext marker 'CONFIDENTIAL' absent from the .bin file"
+   },
+   {
+    "pass": true,
+    "text": "file name 'salaries.txt' absent from the whole database file"
+   },
+   {
+    "pass": true,
+    "text": "entropy: plaintext 4.58 bits/byte vs ciphertext 7.99 (random = 8.00)"
+   },
+   {
+    "pass": true,
+    "text": "READABLE metadata: id, owner_id=5, size=21600 B, version=1, sha256, created_at; file name is 40 opaque bytes"
+   },
+   {
+    "pass": true,
+    "text": "5 common passwords failed to unlock the private key (92 ms per guess, limits offline guessing)"
+   },
+   {
+    "pass": true,
+    "text": "document key is stored only wrapped (92 bytes); without the private key it cannot be opened"
+   }
+  ],
+  "result": "PASS",
+  "limitation": "Still visible: that documents exist, their sizes (plaintext length), timestamps, owners and sharing structure. Offline password guessing against the Scrypt-wrapped private key is possible (slowed by the KDF) - weak passwords remain the weak point. Padding sizes and hiding the sharing graph would reduce metadata leakage."
+ },
+ {
+  "num": 4,
+  "title": "Document modification outside the application",
+  "threat": "An attacker with file/database access alters, swaps or rolls back a stored document.",
+  "asset": "Integrity of stored documents.",
+  "steps": [
+   "Alice uploads a document; the ciphertext file is flipped by one bit -> download.",
+   "Attack 2: flip a bit AND overwrite the stored SHA-256 in the database to match -> download.",
+   "Attack 3: copy document A's ciphertext over document B (hash updated) -> download B.",
+   "Attack 4: alice replaces content (v2); attacker restores the old v1 ciphertext -> download."
+  ],
+  "expected": "Every modification is refused with an INTEGRITY FAILURE message; no tampered data is ever returned.",
+  "actual": [
+   {
+    "pass": true,
+    "text": "1) bit flip -> 'INTEGRITY FAILURE' (SHA-256 mismatch)"
+   },
+   {
+    "pass": true,
+    "text": "2) bit flip + forged DB hash -> still caught by the AES-GCM tag"
+   },
+   {
+    "pass": true,
+    "text": "3) ciphertext swap between documents -> detected"
+   },
+   {
+    "pass": true,
+    "text": "4) rollback to an older ciphertext -> detected (hash no longer matches current version)"
+   },
+   {
+    "pass": true,
+    "text": "4 integrity_failure events written to the audit log"
+   }
+  ],
+  "result": "PASS",
+  "limitation": "Detection happens on access, not instantly; there is no automatic repair or backup. A periodic background integrity sweep and offline backups would address this."
+ },
+ {
+  "num": 5,
+  "title": "Privilege misuse",
+  "threat": "A user performs an operation beyond their assigned permissions.",
+  "asset": "Document integrity/ACL, administrative functions, user roles.",
+  "steps": [
+   "Owner shares a document with 'viewer' (viewer role) and 'editor' (editor role).",
+   "Viewer tries to replace, share and delete; editor tries to share and delete.",
+   "A normal user requests /admin/ and tries to disable an account.",
+   "A new user registers with an extra form field role=admin."
+  ],
+  "expected": "Viewer/editor actions beyond their role -> 403; admin pages -> 403; role field ignored (account stays 'user').",
+  "actual": [
+   {
+    "pass": true,
+    "text": "viewer replace -> 403"
+   },
+   {
+    "pass": true,
+    "text": "viewer share   -> 403"
+   },
+   {
+    "pass": true,
+    "text": "viewer delete  -> 403"
+   },
+   {
+    "pass": true,
+    "text": "editor share   -> 403"
+   },
+   {
+    "pass": true,
+    "text": "editor delete  -> 403"
+   },
+   {
+    "pass": true,
+    "text": "user -> /admin/ : 403"
+   },
+   {
+    "pass": true,
+    "text": "user -> disable account: 403"
+   },
+   {
+    "pass": true,
+    "text": "document content unchanged after the attempts"
+   },
+   {
+    "pass": true,
+    "text": "registration with role=admin field -> stored role is 'user'"
+   },
+   {
+    "pass": true,
+    "text": "13 refusals recorded in the audit log"
+   }
+  ],
+  "result": "PASS",
+  "limitation": "Roles are coarse (three document roles). Finer attribute-based rules (time, device, label) would need an ABAC layer. A compromised owner account can still share freely."
+ },
+ {
+  "num": 6,
+  "title": "Permission revocation",
+  "threat": "A user whose access was revoked keeps trying to read the document.",
+  "asset": "Confidentiality of a document after sharing ends.",
+  "steps": [
+   "Owner shares a document with bob (viewer); bob downloads and saves a local copy.",
+   "Owner revokes bob.",
+   "bob (still logged in) requests the document, its detail page and his dashboard.",
+   "Inspect the database and the ciphertext file for key rotation."
+  ],
+  "expected": "bob receives 404, the document disappears from his dashboard, his wrapped key is deleted and the stored file is re-encrypted with a new key. The owner is unaffected.",
+  "actual": [
+   {
+    "pass": true,
+    "text": "before revocation: bob can read the document"
+   },
+   {
+    "pass": true,
+    "text": "after revocation: download -> 404, detail page -> 404"
+   },
+   {
+    "pass": true,
+    "text": "document no longer listed on bob's dashboard"
+   },
+   {
+    "pass": true,
+    "text": "bob's wrapped key rows remaining: 0"
+   },
+   {
+    "pass": true,
+    "text": "ciphertext file was re-encrypted with a new document key (bytes changed)"
+   },
+   {
+    "pass": true,
+    "text": "owner can still read the document after rotation"
+   },
+   {
+    "pass": true,
+    "text": "LIMITATION demonstrated: bob's already-downloaded copy is still readable"
+   }
+  ],
+  "result": "PASS",
+  "limitation": "LIMITATION: bob's previously downloaded copy cannot be recalled - revocation only stops future access. Key rotation protects against future storage leaks and removes his cryptographic ability to decrypt the server copy, but any plaintext he already saved stays with him. DRM/watermarking is out of scope."
+ },
+ {
+  "num": 7,
+  "title": "Audit tampering",
+  "threat": "Someone alters or removes an audit record to hide their actions.",
+  "asset": "Integrity of the audit trail.",
+  "steps": [
+   "Baseline: verify the chain on the untouched log.",
+   "Try UPDATE and DELETE directly on audit_log (trigger protection).",
+   "Attacker drops the triggers, then (on copies of the database): edits one entry; deletes a middle entry; deletes the newest entry; rewrites an entry and recomputes its hash with plain SHA-256 (no key)."
+  ],
+  "expected": "Direct edits are refused; every bypass attempt is detected by the verifier (red banner / CLI).",
+  "actual": [
+   {
+    "pass": true,
+    "text": "baseline: Chain intact: every entry verified. (73 entries)"
+   },
+   {
+    "pass": true,
+    "text": "'UPDATE audit_log SET outcome='ok' WHERE id=1' refused: audit log is append-only"
+   },
+   {
+    "pass": true,
+    "text": "'DELETE FROM audit_log WHERE id=1' refused: audit log is append-only"
+   },
+   {
+    "pass": true,
+    "text": "edit an entry -> Entry #3 was modified (MAC mismatch)."
+   },
+   {
+    "pass": true,
+    "text": "delete a middle entry -> Chain broken at entry #6: an earlier entry was removed or replaced."
+   },
+   {
+    "pass": true,
+    "text": "delete the newest entry -> Log was truncated or replaced: it does not match the external anchor."
+   },
+   {
+    "pass": true,
+    "text": "rewrite + recompute hash WITHOUT the HMAC key -> Entry #2 was modified (MAC mismatch)."
+   }
+  ],
+  "result": "PASS",
+  "limitation": "Detection, not prevention: an attacker with database AND instance/ folder access (HMAC key + anchor file) could rebuild a consistent log. Mitigation: ship entries to a remote append-only log server / WORM storage."
+ }
+]

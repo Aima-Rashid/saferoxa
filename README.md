@@ -46,7 +46,7 @@ flask --app app make-admin <username>
 ## Tests and attack scenarios
 
 ```powershell
-python -m pytest -v        # 34 unit tests
+python -m pytest -v        # 36 unit tests
 python attack_demo.py      # the 7 assignment attack scenarios, on a temporary copy of the app
 flask --app app audit-verify   # check the audit chain from the command line
 ```

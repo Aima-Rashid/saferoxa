@@ -107,7 +107,7 @@
   "actual": [
    {
     "pass": true,
-    "text": "storage file name is a random id (958fae1e...), not 'salaries.txt'"
+    "text": "storage file name is a random id (446fe2c0...), not 'salaries.txt'"
    },
    {
     "pass": true,
@@ -127,7 +127,7 @@
    },
    {
     "pass": true,
-    "text": "5 common passwords failed to unlock the private key (92 ms per guess, limits offline guessing)"
+    "text": "5 common passwords failed to unlock the private key (150 ms per guess, limits offline guessing)"
    },
    {
     "pass": true,

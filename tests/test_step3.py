@@ -107,3 +107,19 @@ def test_disabled_user_loses_session_and_cannot_login(app):
     r = app.test_client().post("/login", data={"username": "bob", "password": "correct-horse-1"},
                                follow_redirects=True)
     assert b"Invalid username or password" in r.data
+
+def test_stored_ciphertext_reupload_is_refused(app):
+    a, b, c, d = setup3(app)
+    stolen = blob(app, d)
+    upload(b, data=stolen, name=f"{d}.bin")                  # copied straight from storage/
+    upload(b, data=stolen, name="report.pdf")                # same bytes, renamed
+    replace(a, d, stolen)                                    # also refused on replace
+    assert con(app).execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 1
+    assert a.get(f"/documents/{d}/download").data == SECRET
+    assert con(app).execute("SELECT COUNT(*) FROM audit_log WHERE action='ciphertext_upload'"
+                            " AND outcome='denied'").fetchone()[0] == 3
+
+def test_normal_binary_upload_still_allowed(app):
+    a = new_user(app, "alice")
+    upload(a, data=bytes(range(256)) * 4, name="photo.jpg")
+    assert con(app).execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 1

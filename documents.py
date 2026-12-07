@@ -26,6 +26,25 @@ def _clean_name(name):
     name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip()
     return (name or "unnamed")[:200]
 
+STORED_NAME_RE = re.compile(r"^[0-9a-f]{32}\.bin(\.tmp)?$", re.IGNORECASE)
+
+def _is_stored_ciphertext(filename, data):
+    """True if the upload is one of our own encrypted storage files (instance/storage/*.bin).
+    Re-uploading one can never reveal the original, but it is almost always a mistake or a
+    sign that someone copied the storage folder, so it is refused and logged."""
+    if STORED_NAME_RE.fullmatch(os.path.basename(filename.replace("\\", "/"))):
+        return True                                       # named like <doc_id>.bin
+    digest = hashlib.sha256(data).hexdigest()             # renamed copy of a current file
+    return db.get_db().execute("SELECT 1 FROM documents WHERE ciphertext_sha256 = ?",
+                               (digest,)).fetchone() is not None
+
+def _reject_ciphertext(back, doc_id=None):
+    audit.log("ciphertext_upload", "denied", doc_id=doc_id,
+              detail="upload of an encrypted storage file refused")
+    flash("This is an encrypted Saferoxa storage file (.bin). It cannot be opened or "
+          "re-uploaded. Upload the original document instead.", "error")
+    return back
+
 def _aad(doc_id):
     return doc_id.encode()
 
@@ -126,6 +145,8 @@ def upload():
     if not data:
         flash("That file is empty.", "error")
         return redirect(url_for("dashboard"))
+    if _is_stored_ciphertext(f.filename, data):
+        return _reject_ciphertext(redirect(url_for("dashboard")))
     doc_id = uuid.uuid4().hex
     dek = cu.new_dek()
     blob = _encrypt(doc_id, dek, data)
@@ -194,6 +215,8 @@ def replace(doc_id):
     if not data:
         flash("Choose a non-empty file.", "error")
         return redirect(url_for("documents.view", doc_id=doc_id))
+    if _is_stored_ciphertext(f.filename, data):
+        return _reject_ciphertext(redirect(url_for("documents.view", doc_id=doc_id)), doc_id)
     dek = _open_dek(doc)
     blob = _encrypt(doc_id, dek, data)                    # same DEK, fresh random nonce
     tmp = _write_tmp(doc_id, blob)
